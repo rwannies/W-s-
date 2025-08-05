@@ -1,0 +1,194 @@
+<script type="text/javascript">
+        var gk_isXlsx = false;
+        var gk_xlsxFileLookup = {};
+        var gk_fileData = {};
+        function filledCell(cell) {
+          return cell !== '' && cell != null;
+        }
+        function loadFileData(filename) {
+        if (gk_isXlsx && gk_xlsxFileLookup[filename]) {
+            try {
+                var workbook = XLSX.read(gk_fileData[filename], { type: 'base64' });
+                var firstSheetName = workbook.SheetNames[0];
+                var worksheet = workbook.Sheets[firstSheetName];
+
+                // Convert sheet to JSON to filter blank rows
+                var jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1, blankrows: false, defval: '' });
+                // Filter out blank rows (rows where all cells are empty, null, or undefined)
+                var filteredData = jsonData.filter(row => row.some(filledCell));
+
+                // Heuristic to find the header row by ignoring rows with fewer filled cells than the next row
+                var headerRowIndex = filteredData.findIndex((row, index) =>
+                  row.filter(filledCell).length >= filteredData[index + 1]?.filter(filledCell).length
+                );
+                // Fallback
+                if (headerRowIndex === -1 || headerRowIndex > 25) {
+                  headerRowIndex = 0;
+                }
+
+                // Convert filtered JSON back to CSV
+                var csv = XLSX.utils.aoa_to_sheet(filteredData.slice(headerRowIndex)); // Create a new sheet from filtered array of arrays
+                csv = XLSX.utils.sheet_to_csv(csv, { header: 1 });
+                return csv;
+            } catch (e) {
+                console.error(e);
+                return "";
+            }
+        }
+        return gk_fileData[filename] || "";
+        }
+        </script><!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Resource & Budget Management System</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="script.js" defer></script>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1 id="main-title">Resource & Budget Management System</h1>
+            <div class="theme-toggle">
+                <label for="themeSwitch" class="sr-only">Toggle dark mode</label>
+                <input type="checkbox" id="themeSwitch">
+                <span>Dark Mode</span>
+            </div>
+        </header>
+
+        <div class="tabs">
+            <button class="tab-btn active" onclick="switchTab('resources')">Resources</button>
+            <button class="tab-btn" onclick="switchTab('budget')">Budget</button>
+        </div>
+
+        <div id="loading">Loading...</div>
+
+        <!-- Resources Section -->
+        <div id="resources" class="tab-content">
+            <div class="controls">
+                <div class="search-section">
+                    <input type="text" id="searchInput" placeholder="Search resources" aria-label="Search resources">
+                </div>
+                <div class="export-import">
+                    <button id="exportBtn" class="btn btn-secondary">Export</button>
+                    <input type="file" id="importFile" accept=".json" style="display: none;">
+                    <button id="importBtn" class="btn btn-secondary">Import</button>
+                </div>
+            </div>
+
+            <button id="addResourceBtn" class="btn btn-primary">Add Resource</button>
+
+            <div class="filter-section">
+                <label for="filterType">Filter by Type</label>
+                <select id="filterType">
+                    <option value="All Types">All Types</option>
+                    <option value="Equipment">Equipment</option>
+                    <option value="Room">Room</option>
+                    <option value="Tool">Tool</option>
+                </select>
+            </div>
+
+            <table id="resourceList">
+                <thead>
+                    <tr>
+                        <th><button class="sort-btn" onclick="sortResources('name')" aria-label="Sort by Name">Name <span class="sort-icon" id="nameSortIcon">⇅</span></button></th>
+                        <th><button class="sort-btn" onclick="sortResources('type')" aria-label="Sort by Type">Type <span class="sort-icon" id="typeSortIcon">⇅</span></button></th>
+                        <th><button class="sort-btn" onclick="sortResources('status')" aria-label="Sort by Status">Status <span class="sort-icon" id="statusSortIcon">⇅</span></button></th>
+                        <th>Description</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody></tbody>
+            </table>
+            <div id="no-resources">No resources available.</div>
+
+            <div class="pagination">
+                <button id="prevPage" class="btn btn-secondary">Previous</button>
+                <span id="pageInfo">Page 1 of 1</span>
+                <button id="nextPage" class="btn btn-secondary">Next</button>
+            </div>
+
+            <div id="addResourceModal" class="modal">
+                <div class="modal-content">
+                    <span id="closeModal" class="close">&times;</span>
+                    <h2>Add/Edit Resource</h2>
+                    <form id="addResourceForm">
+                        <div class="form-group">
+                            <label for="resourceName">Name <span class="required">*</span></label>
+                            <input type="text" id="resourceName" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="resourceType">Type <span class="required">*</span></label>
+                            <select id="resourceType" required>
+                                <option value="" disabled selected>Select Type</option>
+                                <option value="Equipment">Equipment</option>
+                                <option value="Room">Room</option>
+                                <option value="Tool">Tool</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="resourceStatus">Status <span class="required">*</span></label>
+                            <select id="resourceStatus" required>
+                                <option value="" disabled selected>Select Status</option>
+                                <option value="Available">Available</option>
+                                <option value="In Use">In Use</option>
+                                <option value="Maintenance">Maintenance</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="resourceDescription">Description</label>
+                            <textarea id="resourceDescription"></textarea>
+                            <span class="form-help">Optional description of the resource.</span>
+                        </div>
+                        <div class="form-group">
+                            <button type="submit" class="btn btn-primary">Add Resource</button>
+                            <button type="button" id="cancelBtn" class="btn btn-secondary">Cancel</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- Budget Section -->
+        <div id="budget" class="tab-content" style="display: none;">
+            <div class="summary">
+                <div class="card">
+                    <h3>Income</h3>
+                    <div id="totalIncome" class="amount income">R0</div>
+                </div>
+                <div class="card">
+                    <h3>Expenses</h3>
+                    <div id="totalExpenses" class="amount expense">R0</div>
+                </div>
+                <div class="card">
+                    <h3>Balance</h3>
+                    <div id="balance" class="amount balance">R0</div>
+                </div>
+            </div>
+
+            <div class="form-section">
+                <h2>Add Transaction</h2>
+                <div class="form-row">
+                    <input type="text" id="description" placeholder="Description" aria-label="Transaction Description">
+                    <input type="number" id="amount" placeholder="Amount" min="0" step="0.01" aria-label="Transaction Amount">
+                    <select id="type" aria-label="Transaction Type">
+                        <option value="Income">Income</option>
+                        <option value="Expense">Expense</option>
+                    </select>
+                </div>
+                <button onclick="addTransaction()" class="btn btn-primary">Add Transaction</button>
+            </div>
+
+            <div class="transaction-list">
+                <h2>Recent Transactions</h2>
+                <div id="transactionsList">
+                    <div class="empty-message"><p>No transactions yet. Add one above!</p></div>
+                </div>
+            </div>
+        </div>
+
+        <div id="toast"></div>
+    </div>
+</body>
+</html>
